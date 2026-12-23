@@ -121,7 +121,8 @@
     .recap .sub { font-size: 13px; color: #75777d; }
     .chart { display: flex; align-items: flex-end; gap: 8px; height: 90px; }
     .chart div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
-    .chart s { display: block; width: 100%; background: #3a3d44; border-radius: 4px 4px 1px 1px; min-height: 2px; }
+    /* 24px is room for the day label */
+    .chart s { display: block; flex: none; height: calc((100% - 24px) * var(--h)); width: 100%; background: #3a3d44; border-radius: 4px 4px 1px 1px; min-height: 2px; }
     .chart s.max { background: #e9e9ea; }
     .chart span { font-size: 11px; color: #5e6066; }
   `;
@@ -175,7 +176,7 @@
       `${Math.abs(change)}% ${change < 0 ? "less" : "more"} than the week before`;
     const bars = r.days.map((d) => {
       const h = Math.round((d.seconds / max) * 100);
-      return `<div><s class="${d.seconds === max && d.seconds > 0 ? "max" : ""}" style="height:${h}%"></s><span>${dayName(d.key).slice(0, 2)}</span></div>`;
+      return `<div><s class="${d.seconds === max && d.seconds > 0 ? "max" : ""}" style="--h:${h / 100}"></s><span>${dayName(d.key).slice(0, 2)}</span></div>`;
     }).join("");
     const top = r.topIntentions.length
       ? `<div class="sub">Most typed: ${r.topIntentions.map((t) => `"${esc(t.text)}"${t.count > 1 ? ` ×${t.count}` : ""}`).join(", ")}</div>`

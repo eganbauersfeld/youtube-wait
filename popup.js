@@ -46,7 +46,7 @@ async function load() {
   const max = Math.max(1, ...week.map((d) => d.seconds));
   $("chart").innerHTML = week.map((d, i) => {
     const h = Math.round((d.seconds / max) * 100);
-    return `<div><b>${d.seconds ? shortDur(d.seconds) : ""}</b><s class="${i === 6 ? "today" : ""}" style="height:${h}%"></s><span>${dayName(d.key).slice(0, 2)}</span></div>`;
+    return `<div><b>${d.seconds ? shortDur(d.seconds) : ""}</b><s class="${i === 6 ? "today" : ""}" style="--h:${h / 100}"></s><span>${dayName(d.key).slice(0, 2)}</span></div>`;
   }).join("");
 
   const tw = thisWeek.totalSeconds, lw = lastWeek.totalSeconds;

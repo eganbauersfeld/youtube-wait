@@ -16,7 +16,8 @@ main, section { padding: 20px 20px 18px; display: flex; flex-direction: column; 
 .meter i.warn { background: #d9a35b; }
 .chart { display: flex; align-items: flex-end; gap: 6px; height: 96px; }
 .chart div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px; }
-.chart s { display: block; width: 100%; background: #3a3d44; border-radius: 4px 4px 1px 1px; min-height: 2px; }
+/* 40px is room for the labels above and below the bar */
+.chart s { display: block; flex: none; height: calc((100% - 40px) * var(--h)); width: 100%; background: #3a3d44; border-radius: 4px 4px 1px 1px; min-height: 2px; }
 .chart s.today { background: #e9e9ea; }
 .chart b { font-size: 10px; font-weight: 400; color: #8d8f95; font-variant-numeric: tabular-nums; }
 .chart span { font-size: 10px; color: #5e6066; }
