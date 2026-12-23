@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main id="stats">
+    <div class="tag">Today</div>
+    <div class="big" id="todayTime">–</div>
+    <div class="sub" id="todaySub"></div>
+    <div class="meter"><i id="meter"></i></div>
+    <div class="sub" id="meterNote"></div>
+
+    <div class="tag gap">Last 7 days</div>
+    <div class="chart" id="chart"></div>
+    <div class="sub" id="weekNote"></div>
+
+    <div class="tag gap">Today you came for</div>
+    <ul id="intents"></ul>
+
+    <button class="ghost" id="openSettings">Settings and pause</button>
+  </main>
+
+  <section id="lock" hidden>
+    <div class="tag">Unlock settings</div>
+    <p class="sub">Type this exactly. Pasting is turned off.</p>
+    <p class="phrase" id="phrase"></p>
+    <textarea id="phraseInput" rows="5" spellcheck="false" autocomplete="off"></textarea>
+    <div class="sub" id="phraseStatus"></div>
+    <div class="row">
+      <button class="ghost" id="cancelLock">Back</button>
+    </div>
+  </section>
+
+  <section id="settings" hidden>
+    <div class="tag">Pause</div>
+    <div class="row wrap" id="pauseRow">
+      <button data-pause="15">15 min</button>
+      <button data-pause="60">1 hour</button>
+      <button data-pause="day">Rest of day</button>
+      <button data-pause="0" class="ghost">Resume now</button>
+    </div>
+    <div class="sub" id="pauseStatus"></div>
+
+    <div class="tag gap">Homepage and videos clicked in YouTube</div>
+    <div class="grid">
+      <label>Start (sec)<input type="number" min="0" data-k="fullStart" /></label>
+      <label>Add per open<input type="number" min="0" data-k="fullStep" /></label>
+      <label>Max (sec)<input type="number" min="0" data-k="fullMax" /></label>
+    </div>
+
+    <div class="tag gap">Video links from outside YouTube</div>
+    <div class="grid">
+      <label>Start (sec)<input type="number" min="0" data-k="shortStart" /></label>
+      <label>Add per open<input type="number" min="0" data-k="shortStep" /></label>
+      <label>Max (sec)<input type="number" min="0" data-k="shortMax" /></label>
+    </div>
+
+    <div class="tag gap">Heavy day</div>
+    <div class="grid">
+      <label>After (min)<input type="number" min="0" data-k="heavyAfterMin" /></label>
+      <label>Homepage (sec)<input type="number" min="0" data-k="heavyFull" /></label>
+      <label>Links (sec)<input type="number" min="0" data-k="heavyShort" /></label>
+    </div>
+    <div class="grid">
+      <label>Check in every (min)<input type="number" min="0" data-k="checkinMinutes" /></label>
+      <label>Day resets at (hour)<input type="number" min="0" max="23" data-k="resetHour" /></label>
+    </div>
+
+    <div class="row gap">
+      <button id="save">Save</button>
+      <button class="ghost" id="defaults">Reset to defaults</button>
+      <button class="ghost" id="closeSettings">Done</button>
+    </div>
+    <div class="sub" id="saveStatus"></div>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>
