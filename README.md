@@ -25,7 +25,9 @@ It works in Chromium browsers such as Brave, Chrome and Edge.
 You can change the times or pause it from the toolbar icon. Getting into settings means typing out a long phrase, with no pasting.
 
 ## Privacy
-Everything stays in your browser. The extension makes no network requests. It saves your watch time, what you typed and the address of the page you opened, and deletes them after 70 days.
+By default everything stays in your browser and the extension makes no network requests. It saves your watch time, what you typed and the address of the page you opened, and deletes them after 70 days.
+
+If you turn on **Show phone and computer together** in the popup, it sends your seconds per day, with a random device ID, to the address in the sync code you paste. It never sends what you typed or opened. This pairs with [Feed](https://github.com/eganbauersfeld/video-feed), which has the server code.
 
 ## Files
 - `background.js`: wait times, stats and storage

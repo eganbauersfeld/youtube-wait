@@ -137,8 +137,75 @@ function last7(state, todayKey) {
   return out;
 }
 
+// ---------- optional sync with Feed (off unless a sync code is entered) ----------
+// Sends only seconds per date for this computer. Never what was typed or opened.
+const SYNC_GAP = 10 * 60 * 1000;
+let lastSync = 0;
+
+async function syncNow(minGap) {
+  const { sync, days = {} } = await chrome.storage.local.get(["sync", "days"]);
+  if (!sync) return null;
+  if (Date.now() - Math.max(lastSync, sync.at || 0) < minGap) return sync;
+  lastSync = Date.now();
+  const own = Object.fromEntries(Object.entries(days).map(([k, d]) => [k, Math.round(d.seconds)]));
+  const next = { ...sync, at: lastSync, error: "" };
+  try {
+    const res = await fetch(sync.url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${sync.code}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ id: sync.id, kind: "computer", days: own })
+    });
+    if (res.status === 401) next.error = "That code was not accepted.";
+    else if (!res.ok) throw new Error(res.status);
+    else next.devices = (await res.json()).devices;
+  } catch (_) {
+    next.error = "Couldn't update. Showing the last numbers received.";
+  }
+  // Disconnected or reconnected while waiting: don't bring the old code back.
+  const now = (await chrome.storage.local.get("sync")).sync;
+  if (!now || now.code !== sync.code) return now || null;
+  await chrome.storage.local.set({ sync: next });
+  return next;
+}
+
+// Seconds per device kind for the last 7 days, using this computer's live numbers.
+async function combined(sync) {
+  const { days = {}, settings } = await chrome.storage.local.get(["days", "settings"]);
+  const todayKey = dayKeyFor(Date.now(), { ...DEFAULT_SETTINGS, ...(settings || {}) }.resetHour);
+  const out = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(todayKey, -i);
+    const t = { key, phone: 0, computer: days[key] ? days[key].seconds : 0 };
+    for (const [id, d] of Object.entries(sync.devices || {})) if (id !== sync.id) t[d.kind] += d.days[key] || 0;
+    out.push(t);
+  }
+  return { week: out, error: sync.error || "" };
+}
+
 // ---------- message handlers ----------
 const handlers = {
+  async combined({ refresh }) {
+    const sync = refresh ? await syncNow(20 * 1000) : (await chrome.storage.local.get("sync")).sync;
+    return sync ? combined(sync) : { off: true };
+  },
+
+  async connect({ text }) {
+    let u;
+    try { u = new URL(String(text).trim()); } catch (_) { return { error: "bad" }; }
+    const code = u.hash.slice(1);
+    if (u.protocol !== "https:" || !code) return { error: "bad" };
+    const { deviceId } = await chrome.storage.local.get("deviceId");
+    const id = deviceId || crypto.randomUUID();
+    await chrome.storage.local.set({ deviceId: id, sync: { url: u.origin + u.pathname, code, id, devices: {}, at: 0 } });
+    lastSync = 0;
+    return combined(await syncNow(0));
+  },
+
+  async disconnect() {
+    await chrome.storage.local.remove("sync");
+    return { off: true };
+  },
+
   async gate({ kind }) {
     return withState((state) => {
       const s = state.settings;
@@ -187,6 +254,7 @@ const handlers = {
 
   async addTime({ seconds }) {
     const secs = Math.max(0, Math.min(30, Number(seconds) || 0));
+    syncNow(SYNC_GAP).catch(() => {});
     return withState((state) => {
       // Each report covers [now - secs, now]. Only credit the part not already
       // counted by another tab, so two open YouTube windows don't double count.

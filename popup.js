@@ -65,6 +65,54 @@ async function load() {
   fillSettings();
 }
 
+// ---------- phone and computer together ----------
+let connecting = false;
+function renderCombined(c) {
+  const box = $("combined");
+  if (!c || c.error === "bad") return;
+  if (c.off) {
+    box.innerHTML = connecting
+      ? `<div class="tag gap">Phone and computer</div>
+         <form class="row" id="connectForm"><input id="code" type="text" placeholder="Paste your sync code" aria-label="Sync code" autocomplete="off" spellcheck="false" /><button>Connect</button></form>
+         <div class="sub" id="connectNote"></div>`
+      : `<button class="ghost" id="startConnect">Show phone and computer together</button>`;
+    if (!connecting) {
+      $("startConnect").addEventListener("click", () => { connecting = true; renderCombined(c); $("code").focus(); });
+      return;
+    }
+    $("connectForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const r = await send({ type: "connect", text: $("code").value });
+      if (!r || r.error === "bad") { $("connectNote").textContent = "That isn't a sync code. It starts with https:// and has a # in it."; return; }
+      connecting = false;
+      renderCombined(r);
+    });
+    return;
+  }
+  const now = c.week[6];
+  const sum = (k) => c.week.reduce((n, d) => n + d[k], 0);
+  const max = Math.max(60, ...c.week.map((d) => d.phone + d.computer));
+  const bar = (d, k) => (d[k] ? `<i class="${k}" style="height:${Math.max(2, Math.round((d[k] / max) * 56))}px"></i>` : "");
+  box.innerHTML = `
+    <div class="tag gap">Phone and computer</div>
+    <div class="split">
+      <div><b>${fmtDur(now.phone)}</b><span><i class="key phone"></i>Phone</span></div>
+      <div><b>${fmtDur(now.computer)}</b><span><i class="key computer"></i>Computer</span></div>
+      <div><b>${fmtDur(now.phone + now.computer)}</b><span>Total today</span></div>
+    </div>
+    <div class="stack">${c.week.map((d) => `<div role="img" title="${dayName(d.key)}: phone ${fmtDur(d.phone)}, computer ${fmtDur(d.computer)}" aria-label="${dayName(d.key)}: phone ${fmtDur(d.phone)}, computer ${fmtDur(d.computer)}">
+      <b>${d.phone + d.computer ? shortDur(d.phone + d.computer) : ""}</b>${bar(d, "computer")}${bar(d, "phone")}<span>${dayName(d.key).slice(0, 2)}</span></div>`).join("")}</div>
+    <div class="sub">Last 7 days: ${fmtDur(sum("phone"))} on phone, ${fmtDur(sum("computer"))} on computer. Phone counts Feed only. Computer counts Feed and YouTube.</div>
+    ${c.error ? `<div class="sub">${esc(c.error)}</div>` : ""}
+    <button class="ghost" id="disconnect">Disconnect</button>`;
+  $("disconnect").addEventListener("click", async () => renderCombined(await send({ type: "disconnect" })));
+}
+async function loadCombined() {
+  renderCombined(await send({ type: "combined" })); // last known numbers right away
+  const c = await send({ type: "combined", refresh: true });
+  if (c && !c.off) renderCombined(c);
+}
+
 // ---------- phrase lock ----------
 function showOnly(id) {
   for (const s of ["stats", "lock", "settings"]) $(s).hidden = s !== id;
@@ -140,3 +188,4 @@ $("defaults").addEventListener("click", async () => {
 $("closeSettings").addEventListener("click", () => showOnly("stats"));
 
 load();
+loadCombined();
