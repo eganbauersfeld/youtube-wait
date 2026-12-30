@@ -19,6 +19,7 @@ It works in Chromium browsers such as Brave, Chrome and Edge.
 - **After 1 hour 30 minutes in a day:** waits go up to 5 minutes, or 1 minute for links.
 - Each wait ends with you typing what you're there to watch. The countdown only runs while the tab is visible.
 - Every 20 minutes of watching, the wait screen comes back as a check-in.
+- Your stats show on the first wait screen each day, and again when you reach 1 hour 30 minutes.
 - Search and channel pages open normally. Hover previews are turned off.
 - Stats reset at 4am, and last week's recap shows on the first wait screen of each new week.
 

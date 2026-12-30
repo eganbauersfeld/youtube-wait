@@ -125,6 +125,19 @@
     .chart s { display: block; flex: none; height: calc((100% - 24px) * var(--h)); width: 100%; background: #3a3d44; border-radius: 4px 4px 1px 1px; min-height: 2px; }
     .chart s.max { background: #e9e9ea; }
     .chart span { font-size: 11px; color: #5e6066; }
+    .cardSlot:empty, .recapSlot:empty { display: none; }
+    .split { display: flex; gap: 32px; }
+    .split b { display: block; font-size: 26px; font-weight: 300; font-variant-numeric: tabular-nums; }
+    .split span { font-size: 12px; color: #8d8f95; }
+    .key { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+    .phone { background: #3987e5; }
+    .computer { background: #b98a2f; }
+    .stack { display: flex; gap: 8px; height: 124px; }
+    .stack div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; }
+    .stack i { display: block; width: 100%; border-radius: 3px; }
+    .stack em { font-style: normal; font-size: 11px; color: #8d8f95; white-space: nowrap; }
+    .stack span { font-size: 11px; color: #8d8f95; }
+    .continue { padding: 14px 20px; }
   `;
 
   function buildOverlay() {
@@ -134,6 +147,7 @@
       <style>${CSS}</style>
       <div class="wrap">
         <div class="col">
+          <div class="cardSlot"></div>
           <div class="recapSlot"></div>
           <div class="tag"></div>
           <div class="clock">0:00</div>
@@ -161,7 +175,7 @@
       host,
       tag: $(".tag"), clock: $(".clock"), bar: $(".bar > i"), note: $(".note"),
       sTime: $(".sTime"), sOpens: $(".sOpens"), ask: $(".ask"), input: $("input"),
-      go: $(".go"), recent: $(".recent"), leave: $(".leave"), recapSlot: $(".recapSlot")
+      go: $(".go"), recent: $(".recent"), leave: $(".leave"), recapSlot: $(".recapSlot"), cardSlot: $(".cardSlot")
     };
   }
 
@@ -192,6 +206,48 @@
       </div>`;
   }
 
+  // Phone and computer time: yesterday's on the first wait screen of the day, today's at 1h 30m.
+  function cardHtml(c) {
+    const limit = c.kind === "limit";
+    const day = c.week[limit ? 6 : 5];
+    const sum = (k) => c.week.reduce((n, d) => n + d[k], 0);
+    const max = Math.max(60, ...c.week.map((d) => d.phone + d.computer));
+    const bar = (d, k) => (d[k] ? `<i class="${k}" style="height:${Math.max(2, Math.round((d[k] / max) * 80))}px"></i>` : "");
+    const split = (d) => `phone ${fmtDur(d.phone)}, computer ${fmtDur(d.computer)}`;
+    return `
+      <div class="recap">
+        <h3>${limit ? "You've hit 1h 30m today" : "Your time so far"}</h3>
+        <div class="split">
+          <div><b>${fmtDur(day.phone)}</b><span><i class="key phone"></i>Phone</span></div>
+          <div><b>${fmtDur(day.computer)}</b><span><i class="key computer"></i>Computer</span></div>
+          <div><b>${fmtDur(day.phone + day.computer)}</b><span>${limit ? "Total today" : "Yesterday"}</span></div>
+        </div>
+        <div class="stack">${c.week.map((d) => `<div role="img" title="${dayName(d.key)}: ${split(d)}" aria-label="${dayName(d.key)}: ${split(d)}"><em>${d.phone + d.computer ? fmtDur(d.phone + d.computer) : ""}</em>${bar(d, "computer")}${bar(d, "phone")}<span>${dayName(d.key).slice(0, 2)}</span></div>`).join("")}</div>
+        <div class="sub">Last 7 days: ${fmtDur(sum("phone"))} on phone, ${fmtDur(sum("computer"))} on computer.${c.connected ? "" : " This computer only, until you connect Feed from the toolbar icon."}</div>
+      </div>`;
+  }
+
+  // ---------- 1h 30m pop-up ----------
+  let popup = null; // overlay shown over a video, without a wait
+  function showPopup(card) {
+    const host = document.createElement("ytwait-overlay");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>${CSS}</style><div class="wrap"><div class="col">${cardHtml(card)}<button class="continue">Continue</button></div></div>`;
+    for (const t of ["keydown", "keyup", "keypress"]) host.addEventListener(t, (e) => e.stopPropagation());
+    popup = { host };
+    root.querySelector("button").addEventListener("click", () => {
+      send({ type: "cardSeen", kind: card.kind, key: card.key });
+      closePopup();
+      unmuteOurs();
+    });
+    mountHost(host);
+    root.querySelector("button").focus();
+  }
+  function closePopup() {
+    if (popup) popup.host.remove();
+    popup = null;
+  }
+
   function mountHost(host) {
     const parent = document.documentElement;
     if (parent && host.parentNode !== parent) parent.appendChild(host);
@@ -201,6 +257,7 @@
   async function startGate(page) {
     const token = ++gateToken;
     if (gate) gate.ui.host.remove();
+    closePopup(); // the wait screen shows the same card
     const ui = buildOverlay();
     gate = { page, ui, wait: null, elapsed: 0, done: false, recapWeek: null, token, checkin: !!page.checkin };
     activeSinceUnlock = 0;
@@ -243,6 +300,8 @@
         .map((i) => `<em>${esc(i.text)}</em>`).join(" · ");
     }
     renderRecap(ui, info.recap);
+    gate.card = info.card || null;
+    if (gate.card) ui.cardSlot.innerHTML = cardHtml(gate.card);
     ui.clock.textContent = fmtClock(gate.wait);
   }
 
@@ -276,6 +335,7 @@
     const g = gate;
     g.ui.go.disabled = true;
     await send({ type: "unlock", kind: g.page.kind, text, waited: g.wait, url: location.href, recapWeek: g.recapWeek, checkin: g.checkin });
+    if (g.card) send({ type: "cardSeen", kind: g.card.kind, key: g.card.key });
     if (gate !== g) return;
     setUnlocked(g.page.key);
     endGate(true);
@@ -287,11 +347,13 @@
     gate.ui.host.remove();
     gate = null;
     gateToken++;
-    if (restoreSound) {
-      document.querySelectorAll("video").forEach((v) => {
-        if (mutedByUs.has(v)) { v.muted = false; mutedByUs.delete(v); }
-      });
-    }
+    if (restoreSound) unmuteOurs();
+  }
+
+  function unmuteOurs() {
+    document.querySelectorAll("video").forEach((v) => {
+      if (mutedByUs.has(v)) { v.muted = false; mutedByUs.delete(v); }
+    });
   }
 
   function suppressVideos() {
@@ -348,7 +410,7 @@
   document.addEventListener("play", (e) => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement)) return;
-    if (gate || !isMainWatchVideo(v)) { try { v.pause(); } catch (_) {} }
+    if (gate || popup || !isMainWatchVideo(v)) { try { v.pause(); } catch (_) {} }
   }, true);
   function stopPreviews() {
     ensureNoPreviewStyle();
@@ -364,10 +426,10 @@
     const dt = (now - last) / 1000;
     last = now;
     onUrlMaybeChanged();
-    if (gate) {
+    if (gate || popup) {
       // Fullscreen draws the player above everything, which would hide the wait screen.
       if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (_) {} }
-      mountHost(gate.ui.host);
+      mountHost(gate ? gate.ui.host : popup.host);
       suppressVideos();
       tickGate(Math.min(dt, 1));
     } else {
@@ -383,7 +445,7 @@
     const elapsed = (now - lastTrack) / 1000;
     lastTrack = now;
     if (elapsed <= 0 || elapsed > 30) return; // computer slept or tab was frozen
-    if (gate) return;
+    if (gate || popup) return;
     if (document.visibilityState !== "visible") return;
     const playing = Array.from(document.querySelectorAll("video")).some((v) => !v.paused && !v.ended);
     if (!document.hasFocus() && !playing) return;
@@ -395,6 +457,7 @@
         const page = classify(location.href);
         if (page) { setUnlocked(""); startGate({ ...page, checkin: true }); }
       }
+      if (r && r.card && !gate && !popup) showPopup(r.card);
     });
   }, 5000);
 

@@ -169,6 +169,7 @@ async function syncNow(minGap) {
 }
 
 // Seconds per device kind for the last 7 days, using this computer's live numbers.
+// Without a sync code it's this computer alone.
 async function combined(sync) {
   const { days = {}, settings } = await chrome.storage.local.get(["days", "settings"]);
   const todayKey = dayKeyFor(Date.now(), { ...DEFAULT_SETTINGS, ...(settings || {}) }.resetHour);
@@ -176,10 +177,22 @@ async function combined(sync) {
   for (let i = 6; i >= 0; i--) {
     const key = addDays(todayKey, -i);
     const t = { key, phone: 0, computer: days[key] ? days[key].seconds : 0 };
-    for (const [id, d] of Object.entries(sync.devices || {})) if (id !== sync.id) t[d.kind] += d.days[key] || 0;
+    for (const [id, d] of Object.entries((sync && sync.devices) || {})) if (id !== sync.id) t[d.kind] += d.days[key] || 0;
     out.push(t);
   }
-  return { week: out, error: sync.error || "" };
+  return { week: out, error: (sync && sync.error) || "", connected: !!sync };
+}
+
+// ---------- stats card: on the first wait screen of the day, and once at 1h 30m ----------
+const CARD_AT = 90 * 60; // total for the day, phone and computer together
+
+async function dueCard() {
+  const { sync, cards } = await chrome.storage.local.get(["sync", "cards"]);
+  const c = await combined(sync);
+  const now = c.week[6];
+  const shown = cards && cards.key === now.key ? cards : {};
+  const kind = now.phone + now.computer >= CARD_AT && !shown.limit ? "limit" : !shown.first ? "first" : null;
+  return kind ? { ...c, kind, key: now.key } : null;
 }
 
 // ---------- message handlers ----------
@@ -206,7 +219,18 @@ const handlers = {
     return { off: true };
   },
 
+  // Seeing the 1h 30m card covers the first one too.
+  async cardSeen({ kind, key }) {
+    const { cards } = await chrome.storage.local.get("cards");
+    const shown = cards && cards.key === key ? cards : { key };
+    await chrome.storage.local.set({ cards: { ...shown, first: true, ...(kind === "limit" ? { limit: true } : {}) } });
+    return { ok: true };
+  },
+
   async gate({ kind }) {
+    // The day's first card should have fresh phone numbers, but never hold up the wait screen for long.
+    if (await dueCard()) await Promise.race([syncNow(60 * 1000).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    const card = await dueCard();
     return withState((state) => {
       const s = state.settings;
       if (s.pausedUntil && s.pausedUntil > Date.now()) return { paused: true, pausedUntil: s.pausedUntil };
@@ -231,6 +255,7 @@ const handlers = {
           opens: day.homeOpens + day.videoOpens + day.directOpens,
           intentions: day.intentions.slice(-3)
         },
+        card,
         recap
       };
     });
@@ -255,7 +280,7 @@ const handlers = {
   async addTime({ seconds }) {
     const secs = Math.max(0, Math.min(30, Number(seconds) || 0));
     syncNow(SYNC_GAP).catch(() => {});
-    return withState((state) => {
+    const res = await withState((state) => {
       // Each report covers [now - secs, now]. Only credit the part not already
       // counted by another tab, so two open YouTube windows don't double count.
       const now = Date.now();
@@ -269,6 +294,10 @@ const handlers = {
       return { seconds: day.seconds, credited: credit, checkinMinutes: s.checkinMinutes,
                paused: !!(s.pausedUntil && s.pausedUntil > Date.now()) };
     });
+    // Mid-session only the 1h 30m card pops up; the first one waits for a wait screen.
+    const card = res.paused ? null : await dueCard();
+    if (card && card.kind === "limit") res.card = card;
+    return res;
   },
 
   async stats() {
